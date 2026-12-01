@@ -246,6 +246,9 @@ training_accuracy_history = []
 best_loss = float("inf")
 best_epoch = 0
 
+best_accuracy = 0.0
+
+
 model_save_path = project_dir / "pointnet2_best.pth"
 
 for epoch in range(num_epochs):
@@ -298,9 +301,21 @@ for epoch in range(num_epochs):
         f"Accuracy: {epoch_accuracy * 100:.2f}%"
     )
     #save lowest loss not best accuracy. we want high confidence not simply the best results
-    if epoch_loss < best_loss:
+    # if epoch_loss < best_loss:
 
+    #     best_loss = epoch_loss
+    #     best_epoch = epoch + 1
+
+    #     torch.save(model.state_dict(), model_save_path)
+
+    #     print(f"New best model saved at epoch {best_epoch}")
+
+
+    #save best accuracy and if accuracy is the same. then if loss is better save again
+
+    if (epoch_accuracy > best_accuracy) or (epoch_accuracy == best_accuracy and epoch_loss < best_loss):
         best_loss = epoch_loss
+        best_accuracy = epoch_accuracy
         best_epoch = epoch + 1
 
         torch.save(model.state_dict(), model_save_path)
