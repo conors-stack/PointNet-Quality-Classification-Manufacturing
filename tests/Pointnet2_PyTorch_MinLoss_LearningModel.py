@@ -8,7 +8,7 @@ from torch.utils.data import TensorDataset, DataLoader
 import torch.nn.functional as F
 import matplotlib.pyplot as plt
 from sklearn.metrics import ConfusionMatrixDisplay, accuracy_score
-
+import time
 
 #create project directory
 project_dir = Path(__file__).resolve().parents[1]
@@ -197,6 +197,17 @@ num_classes = 3  #number of classes, good, bump, overiszied hole
 model = pointnet2_cls_ssg.get_model(num_classes, normal_channel=False)
 model = model.to("cpu")
 
+print("\n--- PointNet++ Architecture Parameters ---")
+for name, layer in model.named_modules():
+
+    if hasattr(layer, "npoint"):
+        print(f"\nLayer: {name}")
+        print(f"Number of sampling centers: {layer.npoint}")
+        print(f"Neighborhood radius: {layer.radius}")
+        print(f"Number of neighbors: {layer.nsample}")
+        print(f"Group all: {layer.group_all}")
+
+
 #print number of parameters inside the neural network. to help see if we are overfitting relative to our small traning set
 num_parameters = sum(p.numel() for p in model.parameters())
 print(f"Number of model parameters: {num_parameters:,}")
@@ -251,7 +262,16 @@ best_accuracy = 0.0
 
 model_save_path = project_dir / "pointnet2_best.pth"
 
+
+#store timing data for model compleixity sensitivity and time cost summary
+training_time_history = []
+epoch_time_history = []
+
+training_start_time = time.perf_counter()
+
 for epoch in range(num_epochs):
+    #start timer
+    epoch_start_time = time.perf_counter()
 
     model.train() #set to training mode
 
@@ -287,18 +307,26 @@ for epoch in range(num_epochs):
 
         total_samples += batch_labels.size(0)
 
-    # Calculate epoch statistics
+    # calc epoch statistics
     epoch_loss = running_loss / total_samples
     epoch_accuracy = correct_predictions / total_samples
 
-    # Store stats
+    # calc timing statistics
+    epoch_time = time.perf_counter() - epoch_start_time
+    elapsed_time = time.perf_counter() - training_start_time
+
+    # Store statistics
     training_loss_history.append(epoch_loss)
     training_accuracy_history.append(epoch_accuracy)
+    training_time_history.append(elapsed_time)
+    epoch_time_history.append(epoch_time)
 
     print(
         f"Epoch {epoch + 1}/{num_epochs} | "
         f"Loss: {epoch_loss:.4f} | "
-        f"Accuracy: {epoch_accuracy * 100:.2f}%"
+        f"Accuracy: {epoch_accuracy * 100:.2f}% | "
+        f"Epoch Time: {epoch_time:.2f} s | "
+        f"Elapsed Time: {elapsed_time / 60:.2f} min"
     )
     #save lowest loss not best accuracy. we want high confidence not simply the best results
     # if epoch_loss < best_loss:
@@ -321,6 +349,28 @@ for epoch in range(num_epochs):
         torch.save(model.state_dict(), model_save_path)
 
         print(f"New best model saved at epoch {best_epoch}")
+
+#step 4a: store training result and summary
+total_training_time = time.perf_counter() - training_start_time
+
+print("\n--- Training Summary ---")
+print(f"Model parameters: {num_parameters:,}")
+print(f"Total training time: {total_training_time / 60:.2f} min")
+print(f"Average epoch time: {np.mean(epoch_time_history):.2f} s")
+
+training_history = pd.DataFrame({
+    "epoch": np.arange(1, num_epochs + 1),
+    "parameters": num_parameters,
+    "elapsed_time_s": training_time_history,
+    "epoch_time_s": epoch_time_history,
+    "training_loss": training_loss_history,
+    "training_accuracy": training_accuracy_history
+})
+
+training_history.to_csv(
+    project_dir / f"training_history_{num_parameters}_params.csv",
+    index=False
+)
 
 # step 5: evaluate best trained model
 
